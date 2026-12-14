@@ -1,44 +1,36 @@
-import { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, router, useSegments } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import {
-  useFonts,
-  InriaSerif_400Regular,
-  InriaSerif_700Bold,
-  InriaSerif_400Regular_Italic,
-  InriaSerif_700Bold_Italic,
-} from '@expo-google-fonts/inria-serif';
 
 import { Colors } from '@/constants/theme';
-import { ExpenseProvider } from '@/context/ExpenseContext';
+import { ExpenseProvider, useExpenses } from '@/context/ExpenseContext';
 
-SplashScreen.preventAutoHideAsync().catch(() => {});
-
-export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
-    InriaSerif_400Regular,
-    InriaSerif_700Bold,
-    InriaSerif_400Regular_Italic,
-    InriaSerif_700Bold_Italic,
-  });
+function AuthNavigationGuard() {
+  const { isAuthenticated, isLoading } = useExpenses();
+  const segments = useSegments();
+  const redirectPending = useRef(false);
 
   useEffect(() => {
-    if (fontsLoaded) {
-      SplashScreen.hideAsync().catch(() => {});
+    if (segments[0] !== '(tabs)') {
+      redirectPending.current = false;
+      return;
     }
-  }, [fontsLoaded]);
+    if (isLoading || isAuthenticated || redirectPending.current) return;
+    redirectPending.current = true;
+    router.replace('/login' as never);
+  }, [isAuthenticated, isLoading, segments]);
 
-  if (!fontsLoaded) {
-    return null;
-  }
+  return null;
+}
 
+export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: Colors.bg }}>
       <SafeAreaProvider>
         <ExpenseProvider>
+          <AuthNavigationGuard />
           <StatusBar style="light" />
           <Stack
             screenOptions={{

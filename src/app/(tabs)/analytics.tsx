@@ -1,13 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
-import { Category, useExpenses } from '@/context/ExpenseContext';
+import { useExpenses } from '@/context/ExpenseContext';
 import AnalyticsSkeleton from '@/components/AnalyticsSkeleton';
-
-// import { summaryApi } from '@/services/analytics'; 
 
 type Period = 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
 const PERIODS: Period[] = ['Daily', 'Weekly', 'Monthly', 'Yearly'];
@@ -15,24 +13,9 @@ const PERIODS: Period[] = ['Daily', 'Weekly', 'Monthly', 'Yearly'];
 export default function AnalyticsScreen() {
   const { analyticsSummary, analyticsLoading, fetchAnalytics } = useExpenses();
   const [period, setPeriod] = useState<Period>('Monthly');
-  const [referenceNow] = useState(() => Date.now());
-
-  // useEffect(()=>{
-  //   const fetchSummary = async () => {
-  //       try {
-  //           const data = await summaryApi("2026-12-01", "2026-12-10");
-  //           console.log(data);
-  //       } catch (error) {
-  //           console.log("Summary API Error:", error);
-  //       }
-  //   };
-
-  //   fetchSummary();
-  // },[])
-
   useEffect(() => {
-    fetchAnalytics(period)
-  }, [period])
+    void fetchAnalytics(period);
+  }, [fetchAnalytics, period]);
 
   const spent = Number(analyticsSummary?.total_expenses ?? 0);
   const income = Number(analyticsSummary?.total_income ?? 0);

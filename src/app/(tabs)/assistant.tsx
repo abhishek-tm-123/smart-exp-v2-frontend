@@ -1,6 +1,4 @@
 
-import * as SecureStore from 'expo-secure-store';
-
 import React, { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -77,13 +75,7 @@ export default function AssistantScreen() {
   useEffect(() => {
     const loadChatHistory = async () => {
       try {
-        const token = await SecureStore.getItemAsync('access_token');
-
-        if (!token) {
-          throw new Error('Please login again.');
-        }
-
-        const history = await getChatHistory(token);
+        const history = await getChatHistory();
 
         // console.log(
         //   'INITIAL HISTORY RESPONSE:',
@@ -140,13 +132,7 @@ export default function AssistantScreen() {
     setLoadingOlder(true);
 
     try {
-      const token = await SecureStore.getItemAsync('access_token');
-
-      if (!token) {
-        throw new Error('Please login again.');
-      }
-
-      const history = await getChatHistory(token, nextCursor);
+      const history = await getChatHistory(nextCursor);
 
       // console.log('CURSOR BEFORE API CALL:', nextCursor);
 
@@ -207,13 +193,7 @@ export default function AssistantScreen() {
     setLoading(true);
 
     try {
-      const token = await SecureStore.getItemAsync('access_token');
-
-      if (!token) {
-        throw new Error('Please login again.');
-      }
-
-      const data = await sendChatMessage(token, {
+      const data = await sendChatMessage({
         message: query,
       });
 

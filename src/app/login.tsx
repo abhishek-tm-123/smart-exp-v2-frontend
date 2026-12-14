@@ -14,7 +14,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useExpenses } from '@/context/ExpenseContext';
 
-import { getMyProfile } from '@/services/auth';
 import LoadingOverlay from '@/components/LoadingOverlay';
 
 export default function LoginScreen() {

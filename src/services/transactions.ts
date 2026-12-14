@@ -1,19 +1,17 @@
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL
+import { apiFetch, readApiError } from '@/services/apiClient';
 
-export async function listTransactionsApi(token:string) {
+export async function listTransactionsApi() {
     
-    const response = await fetch(`${API_URL}/transactions/`,{
+    const response = await apiFetch('/transactions/',{
         method:'GET',
-        headers:{'Accept':'application/json','Authorization':`Bearer ${token}`},
+        headers:{'Accept':'application/json'},
     });
 
-    const data = await response.json();
-
     if (!response.ok){
-        throw new Error(data.detail ?? "Failed to list transaction")
+        throw await readApiError(response, "Failed to list transaction")
     }
 
-    return data
+    return response.json();
     
 }

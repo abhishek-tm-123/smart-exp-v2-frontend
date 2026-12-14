@@ -8,16 +8,13 @@ import {
   Text,
   TextInput,
   View,
+  Alert,
 } from 'react-native';
 import { Link, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useExpenses } from '@/context/ExpenseContext';
-
-import {Alert} from "react-native"
-
-
 
 export default function SignupScreen() {
   const { signup } = useExpenses();
@@ -30,8 +27,11 @@ export default function SignupScreen() {
     try{
       await signup(name,email,password);
       router.replace('/(tabs)');
-    } catch (error:any) {
-      Alert.alert('Signup Error', error.message || 'Something went wrong')
+    } catch (error) {
+      Alert.alert(
+        'Signup Error',
+        error instanceof Error ? error.message : 'Something went wrong'
+      );
     }
   };
 

@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart3, Home, Sparkles, User, Wallet } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
-import { Colors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
 
 const ACCENT = '#B7220F';
 const TAB_CONFIG: Record<string, { label: string; Icon: typeof Home }> = {
@@ -16,17 +16,26 @@ const TAB_CONFIG: Record<string, { label: string; Icon: typeof Home }> = {
   profile: { label: 'Profile', Icon: User },
 };
 
-function CustomTabBar({ state, navigateToTab }: { state: any; navigateToTab: (routeKey: string) => void }) {
+interface CustomTabBarProps {
+  state: {
+    index: number;
+    routes: readonly { key: string; name: string }[];
+  };
+  navigateToTab: (routeKey: string) => void;
+}
+
+function CustomTabBar({ state, navigateToTab }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const barWidth = useSharedValue(0);
+  const [barWidth, setBarWidth] = useState(0);
   const bubbleLeft = useSharedValue(0);
   const bubbleXScale = useSharedValue(1);
   const count = Math.max(state.routes.length, 1);
 
   useEffect(() => {
+    if (barWidth === 0) return;
     const bubbleWidth = 58;
     const horizontalInset = 7;
-    const usableWidth = Math.max(0, barWidth.value - horizontalInset * 2);
+    const usableWidth = Math.max(0, barWidth - horizontalInset * 2);
     const slot = usableWidth / count;
     const target = horizontalInset + slot * state.index + (slot - bubbleWidth) / 2;
     const direction = target >= bubbleLeft.value ? 1 : -1;
@@ -47,14 +56,11 @@ function CustomTabBar({ state, navigateToTab }: { state: any; navigateToTab: (ro
         style={styles.bar}
         onLayout={(event) => {
           const width = event.nativeEvent.layout.width;
-          barWidth.value = width;
-          const inset = 7;
-          const slot = (width - inset * 2) / count;
-          bubbleLeft.value = inset + slot * state.index + (slot - 58) / 2;
+          setBarWidth(width);
         }}
       >
         <Animated.View pointerEvents="none" style={[styles.bubble, bubbleStyle]} />
-        {state.routes.map((route: any, index: number) => {
+        {state.routes.map((route, index) => {
           const item = TAB_CONFIG[route.name];
           if (!item) return null;
           const active = state.index === index;

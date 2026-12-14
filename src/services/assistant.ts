@@ -1,5 +1,5 @@
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+import { apiFetch, readApiError } from '@/services/apiClient';
 
 export interface ChatRequest {
   message: string;
@@ -31,34 +31,27 @@ export interface ChatHistoryResponse {
 }
 
 export async function sendChatMessage(
-  token: string,
   payload: ChatRequest
 ): Promise<ChatResponse> {
-  const response = await fetch(`${API_URL}/chat/`, {
+  const response = await apiFetch('/chat/', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(payload),
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(
-      typeof data.detail === 'string'
-        ? data.detail
-        : 'Failed to send message'
-    );
+    throw await readApiError(response, 'Failed to send message');
   }
+  const data = await response.json();
+  console.log(data)
 
   return data as ChatResponse;
 }
 
 export async function getChatHistory(
-  token: string,
   cursor?: ChatHistoryCursor | null,
   limit: number = 20
 ): Promise<ChatHistoryResponse> {
@@ -77,26 +70,19 @@ export async function getChatHistory(
         params.append('before_id', String(cursor.before_id));
     }
 
-  const response = await fetch(
-    `${API_URL}/chat/history?${params.toString()}`,
+  const response = await apiFetch(
+    `/chat/history?${params.toString()}`,
     {
       method: 'GET',
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
       },
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(
-      typeof data.detail === 'string'
-        ? data.detail
-        : 'Failed to load chat history'
-    );
+    throw await readApiError(response, 'Failed to load chat history');
   }
 
-  return data as ChatHistoryResponse;
+  return await response.json() as ChatHistoryResponse;
 }

@@ -1,6 +1,5 @@
-import * as SecureStore from 'expo-secure-store';
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL
+import { getCalendarDateRange, type CalendarPeriod } from '@/utils/dateRanges';
+import { apiFetch, readApiError } from '@/services/apiClient';
 
 export interface CategorySummary{
     category:string;
@@ -18,25 +17,13 @@ export interface SpendingSummary{
 
 
 export async function getSpendingSummaryApi(
-    period:'Daily'|'Weekly'|'Monthly'|'Yearly',
-    token:string
+    period:CalendarPeriod,
 ):Promise<SpendingSummary>{
-    const to = new Date();
-    const from = new Date();
-    const daysMap = { Daily:1 ,Weekly:7,Monthly:30,Yearly:365};
+    const { from_date, to_date } = getCalendarDateRange(period);
 
-    from.setDate(to.getDate()-daysMap[period]);
+    const response = await apiFetch(`/transactions/summary?from_date=${from_date}&to_date=${to_date}`);
 
-    const fromStr = from.toISOString().split('T')[0];
-    const toStr = to.toISOString().split('T')[0];
-
-    const response = await fetch(`${API_URL}/transactions/summary?from_date=${fromStr}&to_date=${toStr}`,
-        {
-            headers:{Authorization : `Bearer ${token}`},
-        }
-    );
-
-    if (!response.ok) throw new Error('failed to load analytics');
+    if (!response.ok) throw await readApiError(response, 'Failed to load analytics.');
     
     return response.json();
 }

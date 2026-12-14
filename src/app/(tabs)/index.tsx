@@ -22,8 +22,8 @@ export default function HomeScreen() {
   } = useExpenses();
 
   useEffect(() => {
-    listTransactions()
-  }, [])
+    void listTransactions();
+  }, [listTransactions]);
 
   const savings = Math.max(0, totalIncome - totalExpenses);
   const billsTotal = transactions

@@ -18,28 +18,11 @@ export const Colors = {
   amber: '#E68A53',
   white: '#FFFFFF',
   black: '#000000',
-  // Keep light/dark keys for any legacy template helpers
-  light: {
-    text: '#171717',
-    background: '#F2F2F1',
-    backgroundElement: '#FFFFFF',
-    backgroundSelected: '#E7E6E4',
-    textSecondary: '#777674',
-  },
-  dark: {
-    text: '#171717',
-    background: '#F2F2F1',
-    backgroundElement: '#FFFFFF',
-    backgroundSelected: '#E7E6E4',
-    textSecondary: '#777674',
-  },
 } as const;
 
 export const Fonts = {
   regular: 'System',
   bold: 'System',
-  italic: 'System',
-  boldItalic: 'System',
   mono: 'System',
 } as const;
 
@@ -55,17 +38,5 @@ export const Spacing = {
   md: 16,
   lg: 24,
   xl: 32,
-  // Legacy aliases
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
 } as const;
 
-export const BottomTabInset = 56;
-export const MaxContentWidth = 800;
-
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;

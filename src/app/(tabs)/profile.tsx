@@ -14,7 +14,6 @@ import { router } from 'expo-router';
 import {
   Bell,
   CircleDollarSign,
-  KeyRound,
   LogOut,
   Pencil,
   ShieldCheck,
@@ -23,24 +22,12 @@ import {
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 import { useExpenses } from '@/context/ExpenseContext';
 
-import * as SecureStore from 'expo-secure-store';
-
 export default function ProfileScreen() {
   const { profile, updateProfile, logout } = useExpenses();
   const [editVisible, setEditVisible] = useState(false);
   const [name, setName] = useState(profile.name);
   
   const [email, setEmail] = useState(profile.email);
-  const [passwordModal, setPasswordModal] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-
-  // const initials = profile.name
-  //   .split(' ')
-  //   .map((p) => p[0])
-  //   .join('')
-  //   .toUpperCase()
-  //   .slice(0, 2);
-
   const openEdit = () => {
     setName(profile.name);
     
@@ -57,8 +44,8 @@ export default function ProfileScreen() {
     setEditVisible(false);
   };
 
-  const handleLogout = async() => {
-    logout()
+  const handleLogout = async () => {
+    await logout();
     router.replace('/login' as never);
   };
 
@@ -126,18 +113,6 @@ export default function ProfileScreen() {
             <Text style={styles.settingValue}>Local Device</Text>
           </View>
 
-          <View style={styles.divider} />
-
-          <Pressable
-            style={styles.settingRow}
-            onPress={() => setPasswordModal(true)}
-          >
-            <View style={styles.settingLeft}>
-              <KeyRound size={18} color={Colors.dim} />
-              <Text style={styles.settingLabel}>Change Password</Text>
-            </View>
-            <Text style={styles.settingAction}>Update</Text>
-          </Pressable>
         </View>
 
         {/* Logout */}
@@ -188,43 +163,6 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
-      {/* Change Password Modal */}
-      <Modal visible={passwordModal} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Change Password</Text>
-            <Text style={styles.modalLabel}>New Password</Text>
-            <TextInput
-              style={styles.modalInput}
-              secureTextEntry
-              placeholder="••••••••"
-              placeholderTextColor={Colors.dim}
-              value={newPassword}
-              onChangeText={setNewPassword}
-            />
-            <View style={styles.modalActions}>
-              <Pressable
-                style={styles.cancelBtn}
-                onPress={() => {
-                  setNewPassword('');
-                  setPasswordModal(false);
-                }}
-              >
-                <Text style={styles.cancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={styles.saveBtn}
-                onPress={() => {
-                  setNewPassword('');
-                  setPasswordModal(false);
-                }}
-              >
-                <Text style={styles.saveText}>Save</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -281,11 +219,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: Colors.text,
   },
-  handle: {
-    fontFamily: Fonts.regular,
-    fontSize: 13,
-    color: Colors.green,
-  },
   email: {
     fontFamily: Fonts.regular,
     fontSize: 13,
@@ -333,11 +266,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 14,
     color: Colors.dim,
-  },
-  settingAction: {
-    fontFamily: Fonts.bold,
-    fontSize: 14,
-    color: Colors.green,
   },
   divider: {
     height: 1,

@@ -1,20 +1,24 @@
-import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-import { loginApi, signupApi , getMyProfile } from '@/services/auth';
-
 import * as SecureStore from 'expo-secure-store';
+import { ApiError, setAuthExpiredHandler } from '@/services/apiClient';
 
-import { getSpendingSummaryApi, SpendingSummary } from '@/services/analytics';
-import { listTransactionsApi } from '@/services/transactions';
+import { getSpendingSummaryApi, type SpendingSummary } from '@/services/analytics';
+import { loginApi, signupApi, getMyProfile } from '@/services/auth';
 import {
-  BudgetCreateRequest,
-  BudgetResponse,
-  BudgetStatusResponse,
-  createBudgetApi,
   getBudgetStatusApi,
   listBudgetsApi,
+  type BudgetResponse,
+  type BudgetStatusResponse,
 } from '@/services/budgets';
+import { listTransactionsApi } from '@/services/transactions';
 
 export type Category =
   | 'Food'
@@ -30,7 +34,7 @@ export interface Transaction {
   amount: number;
   category: Category;
   transaction_type: 'expense' | 'income';
-  transaction_date: string; // ISO string
+  transaction_date: string;
 }
 
 export interface BudgetItem {
@@ -52,11 +56,13 @@ export interface UserProfile {
   notificationsEnabled: boolean;
 }
 
+type AnalyticsPeriod = 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
+
 interface ExpenseContextValue {
   transactions: Transaction[];
   transactionsLoading: boolean;
-  analyticsSummary:SpendingSummary | null;
-  analyticsLoading:boolean;
+  analyticsSummary: SpendingSummary | null;
+  analyticsLoading: boolean;
   budgets: BudgetItem[];
   budgetsLoading: boolean;
   budgetsError: string | null;
@@ -68,92 +74,20 @@ interface ExpenseContextValue {
   balance: number;
   totalBudget: number;
   remainingBudget: number;
-  listTransactions:()=>void;
-  fetchAnalytics: (period:'Daily'|'Weekly'|'Monthly'|'Yearly')=>void;
-  //addTransaction: (tx: Omit<Transaction, 'id' | 'date'>) => void;
-  //deleteTransaction: (id: string) => void;
-  refreshDashboard:(period:'Daily'|'Weekly'|'Monthly'|'Yearly')=>void;
+  listTransactions: () => Promise<void>;
+  fetchAnalytics: (period: AnalyticsPeriod) => Promise<void>;
+  refreshDashboard: (period: AnalyticsPeriod) => Promise<void>;
   refreshBudgets: () => Promise<void>;
-  addBudget: (category: Category, limit: number) => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => void;
-  login: (email: string,password:string) => Promise<void>;
-  signup: (name: string, email: string,password: string) => Promise<void>;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<void>;
+  signup: (name: string, email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const STORAGE_KEYS = {
-  TRANSACTIONS: '@smartexp_transactions_v1',
   PROFILE: '@smartexp_profile_v1',
   AUTH: '@smartexp_auth_v1',
-};
-
-// Sample data: Income ₹30,000, Expenses ₹8,500, Total Budget ₹16,000
-// const SAMPLE_TRANSACTIONS: Transaction[] = [
-//   {
-//     id: 'tx-income-1',
-//     title: 'Monthly Salary (Sample)',
-//     amount: 30000,
-//     category: 'Bills',
-//     type: 'income',
-//     date: new Date(now - 10 * dayMs).toISOString(),
-//   },
-//   {
-//     id: 'tx-1',
-//     title: 'Dinner at Spice Villa',
-//     amount: 1450,
-//     category: 'Food',
-//     type: 'expense',
-//     date: new Date(now - 1 * dayMs).toISOString(),
-//   },
-//   {
-//     id: 'tx-2',
-//     title: 'Metro & Cab Ride',
-//     amount: 850,
-//     category: 'Travel',
-//     type: 'expense',
-//     date: new Date(now - 2 * dayMs).toISOString(),
-//   },
-//   {
-//     id: 'tx-3',
-//     title: 'Sneakers & Apparel',
-//     amount: 2600,
-//     category: 'Shopping',
-//     type: 'expense',
-//     date: new Date(now - 3 * dayMs).toISOString(),
-//   },
-//   {
-//     id: 'tx-4',
-//     title: 'Movie & Popcorn',
-//     amount: 900,
-//     category: 'Entertainment',
-//     type: 'expense',
-//     date: new Date(now - 4 * dayMs).toISOString(),
-//   },
-//   {
-//     id: 'tx-5',
-//     title: 'Mobile Data Plan',
-//     amount: 599,
-//     category: 'Recharge',
-//     type: 'expense',
-//     date: new Date(now - 5 * dayMs).toISOString(),
-//   },
-//   {
-//     id: 'tx-6',
-//     title: 'Electricity Bill',
-//     amount: 1401,
-//     category: 'Bills',
-//     type: 'expense',
-//     date: new Date(now - 6 * dayMs).toISOString(),
-//   },
-//   {
-//     id: 'tx-7',
-//     title: 'Coffee & Snacks',
-//     amount: 700,
-//     category: 'Food',
-//     type: 'expense',
-//     date: new Date(now - 7 * dayMs).toISOString(),
-//   },
-// ];
+} as const;
 
 const DEFAULT_PROFILE: UserProfile = {
   name: 'Abhishek',
@@ -162,40 +96,8 @@ const DEFAULT_PROFILE: UserProfile = {
   notificationsEnabled: true,
 };
 
-const ExpenseContext = createContext<ExpenseContextValue | undefined>(undefined);
-
-export function ExpenseProvider({ children }: { children: React.ReactNode }) {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [budgets, setBudgets] = useState<BudgetItem[]>([]);
-  const [budgetsLoading, setBudgetsLoading] = useState(false);
-  const [budgetsError, setBudgetsError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [analyticsSummary,setAnalyticsSummary] = useState<SpendingSummary | null>(null);
-  const [analyticsLoading, setAnalyticsLoading] = useState(false);
-  const [transactionsLoading, setTransactionsLoading] = useState(true);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const [txRaw, profileRaw, authRaw] = await Promise.all([
-          AsyncStorage.getItem(STORAGE_KEYS.TRANSACTIONS),
-          AsyncStorage.getItem(STORAGE_KEYS.PROFILE),
-          AsyncStorage.getItem(STORAGE_KEYS.AUTH),
-        ]);
-        if (txRaw) setTransactions(JSON.parse(txRaw));
-        if (profileRaw) setProfile(JSON.parse(profileRaw));
-        if (authRaw === 'true') setIsAuthenticated(true);
-      } catch (e) {
-        console.warn('Failed to load state from AsyncStorage:', e);
-      } finally {
-        setIsLoading(false);
-      }
-    })();
-  }, []);
-
-  const mapBudget = (budget: BudgetResponse, status?: BudgetStatusResponse): BudgetItem => ({
+function mapBudget(budget: BudgetResponse, status?: BudgetStatusResponse): BudgetItem {
+  return {
     id: budget.id,
     category: budget.category as Category,
     limit: Number(budget.amount),
@@ -205,7 +107,22 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
     spent: Number(status?.spent ?? 0),
     remaining: Number(status?.remaining ?? budget.amount),
     percentage_used: Number(status?.percentage_used ?? 0),
-  });
+  };
+}
+
+const ExpenseContext = createContext<ExpenseContextValue | undefined>(undefined);
+
+export function ExpenseProvider({ children }: { children: React.ReactNode }) {
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [transactionsLoading, setTransactionsLoading] = useState(true);
+  const [analyticsSummary, setAnalyticsSummary] = useState<SpendingSummary | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [budgets, setBudgets] = useState<BudgetItem[]>([]);
+  const [budgetsLoading, setBudgetsLoading] = useState(false);
+  const [budgetsError, setBudgetsError] = useState<string | null>(null);
+  const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   const refreshBudgets = useCallback(async () => {
     setBudgetsLoading(true);
@@ -229,97 +146,121 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
     });
   }, [isAuthenticated, refreshBudgets]);
 
-  // const persistTransactions = (next: Transaction[]) => {
-  //   setTransactions(next);
-  //   AsyncStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(next)).catch(() => {});
-  // };
-
-  const persistProfile = (next: UserProfile) => {
+  const persistProfile = useCallback((next: UserProfile) => {
     setProfile(next);
-    AsyncStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(next)).catch(() => {});
-  };
+    void AsyncStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(next)).catch(() => {});
+  }, []);
 
-  // const addTransaction = (tx: Omit<Transaction, 'id' | 'date'>) => {
-  //   const newTx: Transaction = {
-  //     ...tx,
-  //     id: `tx-${Date.now()}`,
-  //     date: new Date().toISOString(),
-  //   };
-  //   persistTransactions([newTx, ...transactions]);
-  // };
-
-  // const deleteTransaction = (id: string) => {
-  //   persistTransactions(transactions.filter((t) => t.id !== id));
-  // };
-
-  const addBudget = async (category: Category, limit: number) => {
-    const today = new Date();
-    const formatDate = (date: Date) => {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, '0');
-      const day = String(date.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    };
-    const period_start = formatDate(new Date(today.getFullYear(), today.getMonth(), 1));
-    const period_end = formatDate(new Date(today.getFullYear(), today.getMonth() + 1, 0));
-    const payload: BudgetCreateRequest = { category, amount: limit, period_start, period_end };
+  const clearAuthenticatedState = useCallback(async () => {
+    await Promise.all([
+      SecureStore.deleteItemAsync('access_token').catch(() => {}),
+      AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'false').catch(() => {}),
+      AsyncStorage.removeItem(STORAGE_KEYS.PROFILE).catch(() => {}),
+    ]);
+    setIsAuthenticated(false);
+    setProfile(DEFAULT_PROFILE);
+    setTransactions([]);
+    setTransactionsLoading(false);
+    setAnalyticsSummary(null);
+    setAnalyticsLoading(false);
+    setBudgets([]);
+    setBudgetsLoading(false);
     setBudgetsError(null);
-    try {
-      await createBudgetApi(payload);
-      await refreshBudgets();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to create budget.';
-      setBudgetsError(message);
-      throw error;
-    }
-  };
+  }, []);
 
-  const updateProfile = (updates: Partial<UserProfile>) => {
-    persistProfile({ ...profile, ...updates });
-  };
+  useEffect(() => {
+    setAuthExpiredHandler(clearAuthenticatedState);
+    return () => setAuthExpiredHandler(null);
+  }, [clearAuthenticatedState]);
 
-  const login = async (email:string,passowrd:string) => {
-    await loginApi(email,passowrd)
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const [profileRaw, token] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.PROFILE),
+          SecureStore.getItemAsync('access_token'),
+        ]);
+        if (profileRaw && active) {
+          try {
+            setProfile(JSON.parse(profileRaw) as UserProfile);
+          } catch {
+            await AsyncStorage.removeItem(STORAGE_KEYS.PROFILE).catch(() => {});
+          }
+        }
 
-    const data = await getMyProfile()
-    
-    persistProfile(
-      {
-        ...profile,
-        name: data.name ,
-        email: data.email || email.trim(),
+        if (!token) {
+          await AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'false').catch(() => {});
+          if (active) setIsAuthenticated(false);
+          return;
+        }
+
+        try {
+          const data = await getMyProfile();
+          if (!active) return;
+          setProfile((previous) => {
+            const next = { ...previous, name: data.name, email: data.email || previous.email };
+            void AsyncStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(next)).catch(() => {});
+            return next;
+          });
+          setIsAuthenticated(true);
+          void AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true').catch(() => {});
+        } catch (error) {
+          if (!active) return;
+          if (error instanceof ApiError && error.status === 401) return;
+          // Network errors and server failures do not invalidate the stored session.
+          setIsAuthenticated(true);
+          void AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true').catch(() => {});
+        }
+      } catch (error) {
+        console.warn('Failed to restore the saved session:', error);
+      } finally {
+        if (active) setIsLoading(false);
       }
-    )
+    })();
+    return () => { active = false; };
+  }, []);
 
+  const updateProfile = useCallback((updates: Partial<UserProfile>) => {
+    persistProfile({ ...profile, ...updates });
+  }, [persistProfile, profile]);
+
+  const login = useCallback(async (email: string, password: string) => {
+    await loginApi(email, password);
+    const data = await getMyProfile();
+    persistProfile({
+      ...profile,
+      name: data.name,
+      email: data.email || email.trim(),
+    });
     setIsAuthenticated(true);
-    AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true').catch(() => {});
-  };
+    void AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true').catch(() => {});
+  }, [profile, persistProfile]);
 
-  const signup = async (name: string, email: string,password:string) => {
-    const data = await signupApi(name,email,password)
+  const signup = useCallback(async (name: string, email: string, password: string) => {
+    const data = await signupApi(name, email, password);
     persistProfile({
       ...profile,
       name: data.user?.name || name.trim(),
       email: data.user?.email || email.trim(),
     });
     setIsAuthenticated(true);
-    AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true').catch(() => {});
-  };
+    void AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true').catch(() => {});
+  }, [profile, persistProfile]);
 
-  const logout = async () => {
-    setIsAuthenticated(false);
-    await SecureStore.deleteItemAsync('access_token');
-    AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'false').catch(() => {});
-  };
+  const logout = useCallback(async () => {
+    await clearAuthenticatedState();
+  }, [clearAuthenticatedState]);
 
   const { totalIncome, totalExpenses, balance, totalBudget, remainingBudget } = useMemo(() => {
     const income = transactions
-      .filter((t) => t.transaction_type === 'income')
-      .reduce((sum, t) => sum + Number(t.amount), 0);
+      .filter((transaction) => transaction.transaction_type === 'income')
+      .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
     const expenses = transactions
-      .filter((t) => t.transaction_type === 'expense')
-      .reduce((sum, t) => sum + Number(t.amount), 0);
-    const budgetSum = budgets.reduce((sum, b) => sum + b.limit, 0);
+      .filter((transaction) => transaction.transaction_type === 'expense')
+      .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
+    const budgetSum = budgets.reduce((sum, budget) => sum + budget.limit, 0);
+
     return {
       totalIncome: income,
       totalExpenses: expenses,
@@ -329,108 +270,93 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
     };
   }, [transactions, budgets]);
 
-  //list transactions
-
-  const listTransactions = async()=>{
+  const listTransactions = useCallback(async () => {
     setTransactionsLoading(true);
-    
-    try{
+    try {
+      const data = await listTransactionsApi();
+      setTransactions(data);
+    } catch (error) {
+      console.log('Transaction Error:', error);
+    } finally {
+      setTransactionsLoading(false);
+    }
+  }, []);
 
-      
-      
-      const token = await SecureStore.getItemAsync('access_token')
-
-      if (!token) {
-      setTransactions([]);
-      return;
-      }
-
-      const data = await  listTransactionsApi(token)
-      setTransactions(data)
-    } catch (error){
+  const fetchAnalytics = useCallback(async (period: AnalyticsPeriod) => {
+    setAnalyticsLoading(true);
+    try {
+      const data = await getSpendingSummaryApi(period);
+      setAnalyticsSummary(data);
+    } catch (error) {
       console.log('Analytics Error:', error);
     } finally {
-    setTransactionsLoading(false);
+      setAnalyticsLoading(false);
     }
+  }, []);
 
-    
+  const refreshDashboard = useCallback(async (period: AnalyticsPeriod) => {
+    await Promise.all([listTransactions(), fetchAnalytics(period)]);
+  }, [fetchAnalytics, listTransactions]);
 
-  }
-
-  
-
-  // Analytics logic
-
-  const fetchAnalytics = async (period:'Daily'|'Weekly'|'Monthly'|'Yearly') => {
-    
-
-    
-    try{
-      setAnalyticsLoading(true);
-
-      const token = await SecureStore.getItemAsync('access_token');
-
-      if (!token) return ;
-
-      const data = await getSpendingSummaryApi(period,token);
-      setAnalyticsSummary(data)
-    }catch (error) {
-    console.log('Analytics Error:', error);
-    }finally{
-      setAnalyticsLoading(false)
-    }
-
-  };
-
-  const refreshDashboard = async (
-  period: 'Daily' | 'Weekly' | 'Monthly' | 'Yearly'
-    ) => {
-      await Promise.all([
-        listTransactions(),
-        fetchAnalytics(period),
-      ]);
-  };
+  const contextValue = useMemo<ExpenseContextValue>(() => ({
+    transactions,
+    transactionsLoading,
+    analyticsSummary,
+    analyticsLoading,
+    budgets,
+    budgetsLoading,
+    budgetsError,
+    profile,
+    isAuthenticated,
+    isLoading,
+    totalIncome,
+    totalExpenses,
+    balance,
+    totalBudget,
+    remainingBudget,
+    listTransactions,
+    fetchAnalytics,
+    refreshDashboard,
+    refreshBudgets,
+    updateProfile,
+    login,
+    signup,
+    logout,
+  }), [
+    transactions,
+    transactionsLoading,
+    analyticsSummary,
+    analyticsLoading,
+    budgets,
+    budgetsLoading,
+    budgetsError,
+    profile,
+    isAuthenticated,
+    isLoading,
+    totalIncome,
+    totalExpenses,
+    balance,
+    totalBudget,
+    remainingBudget,
+    listTransactions,
+    fetchAnalytics,
+    refreshDashboard,
+    refreshBudgets,
+    updateProfile,
+    login,
+    signup,
+    logout,
+  ]);
 
   return (
-    <ExpenseContext.Provider
-      value={{
-        transactions,
-        transactionsLoading,
-        analyticsSummary,
-        analyticsLoading,
-        budgets,
-        budgetsLoading,
-        budgetsError,
-        profile,
-        isAuthenticated,
-        isLoading,
-        totalIncome,
-        totalExpenses,
-        balance,
-        totalBudget,
-        remainingBudget,
-        listTransactions,
-        fetchAnalytics,
-        //addTransaction,
-        //deleteTransaction,
-        refreshDashboard,
-        refreshBudgets,
-        addBudget,
-        updateProfile,
-        login,
-        signup,
-        logout,
-      }}
-    >
+    <ExpenseContext.Provider value={contextValue}>
       {children}
     </ExpenseContext.Provider>
   );
 }
 
 export function useExpenses() {
-  const ctx = useContext(ExpenseContext);
-  if (!ctx) {
-    throw new Error('useExpenses must be used within an ExpenseProvider');
-  }
-  return ctx;
+  const context = useContext(ExpenseContext);
+  if (!context) throw new Error('useExpenses must be used within an ExpenseProvider');
+  return context;
 }

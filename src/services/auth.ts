@@ -1,23 +1,19 @@
 import * as SecureStore from 'expo-secure-store';
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+import { apiFetch, readApiError, resetAuthExpiryHandler } from '@/services/apiClient';
 
 export async function signupApi(name:string,email:string,password:string){
-    const response = await fetch(`${API_URL}/auth/signup`,{
+    const response = await apiFetch('/auth/signup',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body: JSON.stringify({name,email,password}),
-    });
+    }, false);
 
-    const data = await response.json();
-
-
-    if (!response.ok){
-        throw new Error(data.datail ?? "Account is not created")
-    }
+    if (!response.ok) throw await readApiError(response, 'Account is not created');
+    const data = await response.json().catch(() => null);
 
     if (data.access_token) {
-      await SecureStore.setItemAsync('access_token',data.access_token)
+      await SecureStore.setItemAsync('access_token',data.access_token);
+      resetAuthExpiryHandler();
     }
 
     return data
@@ -25,39 +21,28 @@ export async function signupApi(name:string,email:string,password:string){
 
 
 export async function loginApi(email:string,password:string) {
-    const response = await fetch(`${API_URL}/auth/login`,{
+    const response = await apiFetch('/auth/login',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({email,password})
-    });
+    }, false);
 
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.detail ?? "Incorrect Email or Password")
-    }
+    if (!response.ok) throw await readApiError(response, 'Incorrect Email or Password');
+    const data = await response.json().catch(() => null);
 
     if (data.access_token) {
-      await SecureStore.setItemAsync('access_token',data.access_token)
+      await SecureStore.setItemAsync('access_token',data.access_token);
+      resetAuthExpiryHandler();
     }
 
     return data
 }
 
 export async function getMyProfile(){
-    const token = await SecureStore.getItemAsync("access_token")
+    const response = await apiFetch('/auth/me');
 
-    const response = await fetch(`${API_URL}/auth/me`,{
-        headers:{
-            Authorization:`Bearer ${token}`
-        },
-    });
-
-    const data = await response.json();
-
-    if (!response.ok){
-        throw new Error(data.detail ?? "profile didn't get")
-    }
+    if (!response.ok) throw await readApiError(response, "profile didn't get");
+    const data = await response.json().catch(() => null);
 
     return data;
 }
