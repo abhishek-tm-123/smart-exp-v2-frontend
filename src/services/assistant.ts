@@ -46,7 +46,7 @@ export async function sendChatMessage(
     throw await readApiError(response, 'Failed to send message');
   }
   const data = await response.json();
-  console.log(data)
+  
 
   return data as ChatResponse;
 }
